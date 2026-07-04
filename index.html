@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>เกมยิงไข่ไดโนเสาร์ & วิทยาศาสตร์ ป.6</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <style>
+        body {
+            font-family: 'Kanit', sans-serif;
+            background-color: #1a3622;
+            background-image: url('https://img2.pic.in.th/sadasd6c78e7cca7574f3a.png');
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            touch-action: none; 
+        }
+        canvas {
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            background-color: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(3px);
+            border-radius: 12px;
+            border: 4px solid #4ade80;
+        }
+        .btn-choice {
+            transition: all 0.2s;
+        }
+        .btn-choice:active {
+            transform: scale(0.95);
+        }
+        .swal2-html-container {
+            font-family: 'Kanit', sans-serif;
+        }
+    </style>
+</head>
+<body class="text-white h-screen flex flex-col items-center justify-center p-2 overflow-hidden relative">
+
+    <!-- BGM -->
+    <audio id="bgm" loop>
+        <source src="https://opengameart.org/sites/default/files/Heroic%20Demise%20%28New%29_0.mp3" type="audio/mpeg">
+    </audio>
+
+    <!-- ปุ่ม AI สร้างคำถาม ลอยอยู่มุมขวาบน -->
+    <button id="btnGenAi" onclick="generateAIQuestions()" class="absolute top-4 right-4 z-40 bg-purple-600/90 text-white px-4 py-2 rounded-full hover:bg-purple-500 transition shadow-lg font-bold border-2 border-purple-300 backdrop-blur-sm flex items-center gap-2">
+        <span>✨</span> <span class="hidden md:inline">สร้างคำถาม AI เพิ่ม</span>
+    </button>
+
+    <!-- ส่วนเกม (Canvas) -->
+    <div class="relative">
+        <div class="absolute -top-4 left-0 right-0 text-center z-10 drop-shadow-md">
+            <h1 class="text-3xl font-extrabold text-yellow-400 tracking-wider" style="-webkit-text-stroke: 1px black;">EGGS HUNTER</h1>
+            <p class="text-sm font-bold text-white bg-red-600 inline-block px-3 py-1 rounded-full mt-1 border-2 border-white shadow-md">ยิงไข่ & วิทย์ ป.6</p>
+        </div>
+        <canvas id="gameCanvas" width="360" height="520"></canvas>
+        <div id="scoreDisplay" class="absolute top-2 left-2 text-xl font-bold text-white drop-shadow-md" style="-webkit-text-stroke: 1px black;">Score: 0</div>
+    </div>
+
+    <!-- Popup ป๊อปอัปคำถาม (ซ่อนไว้เป็นค่าเริ่มต้น) -->
+    <div id="quizModal" class="fixed inset-0 bg-black/80 z-50 flex-col items-center justify-center hidden backdrop-blur-sm p-4">
+        <div class="w-full max-w-md bg-[#1a3622] border-4 border-green-400 rounded-2xl p-6 shadow-2xl relative max-h-screen overflow-y-auto">
+            
+            <div class="bg-yellow-400 text-green-900 px-4 py-2 rounded-lg font-bold text-center mb-6 shadow-inner flex justify-between items-center">
+                <span>ภารกิจตอบคำถาม</span>
+                <span class="text-xs bg-white px-2 py-1 rounded text-red-600 animate-pulse border border-red-500">ตอบถูกรับไข่ระเบิด!</span>
+            </div>
+            
+            <div id="questionText" class="text-xl font-semibold text-white mb-6 text-center drop-shadow leading-relaxed">
+                โหลดคำถาม...
+            </div>
+
+            <!-- กล่องคำใบ้ AI -->
+            <div id="aiHintContainer" class="hidden mb-4 p-4 bg-purple-100 border-2 border-purple-400 rounded-xl text-sm text-purple-900 shadow-inner">
+                <div class="font-bold text-purple-700 mb-1">✨ ไดโนเสาร์กระซิบ:</div>
+                <div id="aiHintText" class="leading-relaxed"></div>
+            </div>
+
+            <!-- ปุ่มขอคำใบ้ -->
+            <button id="btnAiHint" onclick="getAIHint()" class="hidden w-full mb-4 bg-purple-600 hover:bg-purple-500 text-white font-semibold py-3 px-4 rounded-xl shadow-md border-b-4 border-purple-800 text-center flex items-center justify-center transition-all active:scale-95">
+                ✨ ขอคำใบ้จาก AI
+            </button>
+
+            <div class="grid grid-cols-1 gap-3" id="choicesContainer">
+                <!-- ปุ่มตัวเลือกจะถูกสร้างด้วย JS -->
+            </div>
+
+            <div class="mt-6 pt-3 border-t border-green-500/50 text-sm text-green-200 text-center">
+                <span class="text-red-400 font-bold">ระวัง!</span> ตอบผิด: เพดานไข่เลื่อนลงทันที!
+            </div>
+        </div>
+    </div>
+
+<script>
+// ==========================================
+// ข้อมูลคำถามวิทยาศาสตร์ ป.6 (อาหารและสารอาหาร)
+// ==========================================
+const quizData = [
+    { q: "สารอาหารประเภทใดให้พลังงานมากที่สุดต่อ 1 กรัม?", choices: ["โปรตีน", "คาร์โบไฮเดรต", "ไขมัน", "วิตามิน"], ans: 2 },
+    { q: "วิตามินในข้อใดที่ละลายในไขมัน?", choices: ["วิตามินบี 1", "วิตามินซี", "วิตามินเอ", "วิตามินบี 12"], ans: 2 },
+    { q: "หากเป็นโรคเลือดออกตามไรฟัน ควรรับประทานสิ่งใด?", choices: ["ส้ม ฝรั่ง", "เนื้อหมู ตับ", "นม เนย", "ข้าวกล้อง"], ans: 0 },
+    { q: "แร่ธาตุใดเป็นส่วนประกอบสำคัญของกระดูกและฟัน?", choices: ["เหล็ก", "แคลเซียม", "ไอโอดีน", "โซเดียม"], ans: 1 },
+    { q: "สารอาหารประเภทใดที่ไม่ให้พลังงานแต่ร่างกายขาดไม่ได้?", choices: ["โปรตีน", "คาร์โบไฮเดรต", "ไขมัน", "วิตามินและแร่ธาตุ"], ans: 3 },
+    { q: "อาหารในข้อใดให้โปรตีนสูงที่สุด?", choices: ["ข้าวเหนียวหมูปิ้ง", "ไข่ต้ม", "มันต้มน้ำตาล", "กล้วยทอด"], ans: 1 },
+    { q: "ผู้ที่เป็นโรคคอพอกมักขาดแร่ธาตุชนิดใด?", choices: ["แคลเซียม", "ฟอสฟอรัส", "ไอโอดีน", "เหล็ก"], ans: 2 },
+    { q: "น้ำมีประโยชน์ต่อร่างกายอย่างไรมากที่สุด?", choices: ["ให้พลังงาน", "เสริมสร้างกล้ามเนื้อ", "ช่วยควบคุมอุณหภูมิและระบบขับถ่าย", "บำรุงสายตา"], ans: 2 },
+    { q: "ถ้าต้องการซ่อมแซมส่วนที่สึกหรอ ควรเน้นอาหารประเภทใด?", choices: ["ไขมัน", "คาร์โบไฮเดรต", "โปรตีน", "เกลือแร่"], ans: 2 },
+    { q: "ข้าว แป้ง น้ำตาล เผือก มัน จัดอยู่ในหมู่ใด?", choices: ["หมู่ที่ 1", "หมู่ที่ 2", "หมู่ที่ 3", "หมู่ที่ 4"], ans: 1 },
+    { q: "ผู้ที่ใช้แรงงานมาก ควรรับประทานสารอาหารใดเพิ่มขึ้น?", choices: ["คาร์โบไฮเดรต", "วิตามิน", "เกลือแร่", "น้ำ"], ans: 0 },
+    { q: "ผลไม้รสเปรี้ยว มักจะอุดมไปด้วยวิตามินชนิดใด?", choices: ["วิตามินเอ", "วิตามินบี", "วิตามินซี", "วิตามินดี"], ans: 2 },
+    { q: "สารอาหารชนิดใดช่วยป้องกันอาการท้องผูก?", choices: ["โปรตีน", "เส้นใยอาหาร (ไฟเบอร์)", "ไขมัน", "คาร์โบไฮเดรต"], ans: 1 },
+    { q: "ธาตุเหล็กพบมากในอาหารชนิดใด?", choices: ["ตับ เลือดหมู", "ผลไม้รสเปรี้ยว", "ข้าวกล้อง", "นม"], ans: 0 }
+];
+
+let currentQuestion = null;
+const bgm = document.getElementById('bgm');
+bgm.volume = 0.3; 
+
+// ข้อมูลผู้เล่นและสถิติ
+let playerName = "";
+let correctAnswers = 0;
+let totalQuestionsAnswered = 0;
+
+// ==========================================
+// การผสานรวม Gemini API
+// ==========================================
+async function callGeminiAPI(payload, useJson = false) {
+    const apiKey = ""; 
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+    
+    if (useJson) {
+        if(!payload.generationConfig) payload.generationConfig = {};
+        payload.generationConfig.responseMimeType = "application/json";
+    }
+
+    const delays = [1000, 2000, 4000, 8000, 16000];
+    for (let i = 0; i <= delays.length; i++) {
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const data = await response.json();
+            return data.candidates?.[0]?.content?.parts?.[0]?.text;
+        } catch (error) {
+            if (i === delays.length) {
+                Swal.fire({
+                    title: 'AI ขัดข้อง',
+                    text: 'ไม่สามารถเชื่อมต่อ Gemini API ได้ในขณะนี้',
+                    icon: 'error',
+                    toast: true,
+                    position: 'top-end',
+                    timer: 3000,
+                    showConfirmButton: false
+                });
+                return null;
+            }
+            await new Promise(res => setTimeout(res, delays[i]));
+        }
+    }
+}
+
+// ✨ ฟีเจอร์: ให้ไดโนเสาร์ช่วยใบ้
+async function getAIHint() {
+    if (!currentQuestion) return;
+    const btnHint = document.getElementById('btnAiHint');
+    const hintContainer = document.getElementById('aiHintContainer');
+    const hintText = document.getElementById('aiHintText');
+    
+    btnHint.disabled = true;
+    btnHint.innerHTML = '✨ ไดโนเสาร์กำลังคิด...';
+    
+    const prompt = `คุณคือไดโนเสาร์ทีเร็กซ์ใจดีและมีความรู้ ให้คำใบ้สั้นๆ ตลกๆ สำหรับคำถามวิทยาศาสตร์นี้: "${currentQuestion.q}" (โดยมีตัวเลือกคือ: ${currentQuestion.choices.join(', ')}). ห้ามบอกคำตอบที่ถูกต้องตรงๆ อย่างเด็ดขาด แค่ให้เบาะแส! พิมพ์เป็นภาษาไทยเท่านั้น`;
+    
+    const payload = { contents: [{ parts: [{ text: prompt }] }] };
+    
+    const result = await callGeminiAPI(payload);
+    if (result) {
+        hintText.innerText = result;
+        hintContainer.classList.remove('hidden');
+        btnHint.classList.add('hidden');
+    } else {
+        btnHint.disabled = false;
+        btnHint.innerHTML = '✨ ขอคำใบ้จาก AI';
+    }
+}
+
+// ✨ ฟีเจอร์: สร้างคำถามใหม่เข้าคลังข้อสอบแบบอัตโนมัติ
+async function generateAIQuestions() {
+    const btn = document.getElementById('btnGenAi');
+    const originalText = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '✨ กำลังสร้าง...';
+    
+    const prompt = `สร้างคำถามปรนัย 3 ข้อ วิชาวิทยาศาสตร์ ป.6 เรื่อง อาหารและสารอาหาร เป็นภาษาไทย ให้มีความท้าทาย ไม่ซ้ำกับคำถามทั่วไป`;
+    
+    const payload = {
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+            responseSchema: {
+                type: "ARRAY",
+                items: {
+                    type: "OBJECT",
+                    properties: {
+                        q: { type: "STRING", description: "คำถาม" },
+                        choices: { type: "ARRAY", items: { type: "STRING" }, description: "ตัวเลือก 4 ข้อ" },
+                        ans: { type: "INTEGER", description: "index ของคำตอบที่ถูกต้อง เริ่มนับจาก 0" }
+                    },
+                    required: ["q", "choices", "ans"]
+                }
+            }
+        }
+    };
+    
+    const result = await callGeminiAPI(payload, true);
+    if (result) {
+        try {
+            const newQuestions = JSON.parse(result);
+            quizData.push(...newQuestions);
+            Swal.fire({
+                title: 'อัปเดตฐานข้อมูลสำเร็จ!',
+                text: `✨ AI สร้างคำถามใหม่เพิ่ม ${newQuestions.length} ข้อเรียบร้อยแล้ว!`,
+                icon: 'success',
+                toast: true,
+                position: 'top-end',
+                timer: 3000,
+                showConfirmButton: false
+            });
+        } catch(e) {
+            console.error("JSON parse error:", e);
+        }
+    }
+    btn.disabled = false;
+    btn.innerHTML = originalText;
+}
+
+// ==========================================
+// ควบคุม Modal คำถาม
+// ==========================================
+function loadNewQuestion() {
+    gameState = 'quiz'; // เปลี่ยนสถานะเกมเป็นตอบคำถาม (หยุดเกมชั่วคราว)
+    
+    const qIndex = Math.floor(Math.random() * quizData.length);
+    currentQuestion = quizData[qIndex];
+    document.getElementById('questionText').innerText = currentQuestion.q;
+    
+    const container = document.getElementById('choicesContainer');
+    container.innerHTML = '';
+    
+    // รีเซ็ต UI คำใบ้
+    document.getElementById('aiHintContainer').classList.add('hidden');
+    document.getElementById('btnAiHint').classList.remove('hidden');
+    document.getElementById('btnAiHint').disabled = false;
+    document.getElementById('btnAiHint').innerHTML = '✨ ขอคำใบ้จาก AI';
+    
+    currentQuestion.choices.forEach((choice, index) => {
+        const btn = document.createElement('button');
+        btn.className = 'btn-choice w-full bg-green-600 hover:bg-green-500 text-white font-semibold py-3 px-4 rounded-xl shadow-md border-b-4 border-green-800 text-left flex items-center';
+        btn.innerHTML = `<span class="bg-white/20 w-8 h-8 rounded-full flex-shrink-0 inline-flex items-center justify-center mr-3 font-bold">${index+1}</span> <span>${choice}</span>`;
+        btn.onclick = () => handleAnswer(index);
+        container.appendChild(btn);
+    });
+
+    // แสดง Modal ป๊อปอัป
+    document.getElementById('quizModal').classList.remove('hidden');
+    document.getElementById('quizModal').classList.add('flex');
+}
+
+function handleAnswer(selectedIndex) {
+    if (!currentQuestion) return; 
+
+    totalQuestionsAnswered++; // เพิ่มจำนวนข้อที่ตอบทั้งหมด
+
+    if (selectedIndex === currentQuestion.ans) {
+        // ตอบถูก
+        correctAnswers++; // นับจำนวนที่ตอบถูก
+        Swal.fire({
+            title: 'เก่งมาก!',
+            text: 'รับไข่ระเบิดไดนาไมต์ 1 ลูก!',
+            icon: 'success',
+            timer: 1500,
+            showConfirmButton: false,
+            toast: true,
+            position: 'top-end'
+        });
+        currentEgg.isBomb = true; 
+    } else {
+        // ตอบผิด
+        Swal.fire({
+            title: 'ผิดพลาด!',
+            text: 'เพดานไข่เลื่อนลงมา 1 แถว!',
+            icon: 'error',
+            timer: 1500,
+            showConfirmButton: false,
+            toast: true,
+            position: 'top-end'
+        });
+        addCeilingRow(); // ทำโทษทันที
+    }
+    
+    // ซ่อน Modal
+    document.getElementById('quizModal').classList.add('hidden');
+    document.getElementById('quizModal').classList.remove('flex');
+    currentQuestion = null;
+
+    // เล่นเกมต่อ
+    gameState = 'playing';
+}
+
+
+// ==========================================
+// ระบบเกมยิงไข่ (Canvas & Logic)
+// ==========================================
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const scoreDisplay = document.getElementById('scoreDisplay');
+
+// ค่าคงที่เกม
+const RADIUS = 18;
+const EGG_WIDTH = RADIUS * 2;
+const ROW_HEIGHT = RADIUS * Math.sqrt(3); 
+const COLS = 9;
+const MAX_ROWS = 14;
+const COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#eab308', '#a855f7']; 
+
+// ตัวแปรสถานะ
+let grid = Array.from({length: MAX_ROWS}, () => Array(COLS).fill(null));
+let topOffset = 0;
+let oddEvenOffset = 0; 
+let dropSpeed = 0.15; 
+let score = 0;
+let gameState = 'start'; // start, playing, waiting, quiz, gameover
+let mouseX = canvas.width / 2;
+let mouseY = 0;
+let angle = -Math.PI / 2;
+
+// ปืนและไข่
+const SHOOTER_X = canvas.width / 2;
+const SHOOTER_Y = canvas.height - RADIUS - 10;
+const SHOOT_SPEED = 14;
+
+let currentEgg = null;
+let nextEggColor = '';
+let flyingEgg = null;
+
+function getColsInRow(r) {
+    return ((r + oddEvenOffset) % 2 === 0) ? COLS : COLS - 1;
+}
+
+function initGrid() {
+    grid = [];
+    oddEvenOffset = 0;
+    for (let r = 0; r < MAX_ROWS; r++) {
+        let row = [];
+        let colsInRow = getColsInRow(r);
+        for (let c = 0; c < COLS; c++) {
+            if (c < colsInRow && r < 5) {
+                row.push(COLORS[Math.floor(Math.random() * COLORS.length)]);
+            } else {
+                row.push(null);
+            }
+        }
+        grid.push(row);
+    }
+}
+
+function getRandomColor() {
+    return COLORS[Math.floor(Math.random() * COLORS.length)];
+}
+
+function spawnEgg() {
+    if (!nextEggColor) nextEggColor = getRandomColor();
+    currentEgg = {
+        x: SHOOTER_X,
+        y: SHOOTER_Y,
+        color: nextEggColor,
+        isBomb: false
+    };
+    nextEggColor = getRandomColor();
+}
+
+function drawEgg(x, y, color, isBomb = false) {
+    if (isBomb) {
+        // ระเบิด
+        ctx.beginPath();
+        ctx.arc(x, y, RADIUS, 0, Math.PI * 2);
+        ctx.fillStyle = '#1f2937'; 
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#000';
+        ctx.stroke();
+        
+        ctx.beginPath();
+        ctx.moveTo(x, y - RADIUS);
+        ctx.quadraticCurveTo(x + 10, y - RADIUS - 10, x + 5, y - RADIUS - 15);
+        ctx.strokeStyle = '#d97706'; 
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(x + 5, y - RADIUS - 15, 3, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+    }
+
+    ctx.beginPath();
+    ctx.arc(x, y, RADIUS, 0, Math.PI * 2);
+    
+    let gradient = ctx.createRadialGradient(x - RADIUS/3, y - RADIUS/3, RADIUS/10, x, y, RADIUS);
+    gradient.addColorStop(0, '#ffffff'); 
+    gradient.addColorStop(0.3, color);
+    gradient.addColorStop(1, shadeColor(color, -30)); 
+
+    ctx.fillStyle = gradient;
+    ctx.fill();
+    
+    ctx.fillStyle = shadeColor(color, -40);
+    ctx.globalAlpha = 0.4;
+    ctx.beginPath();
+    ctx.arc(x - 5, y + 5, 3, 0, Math.PI*2);
+    ctx.arc(x + 8, y - 2, 4, 0, Math.PI*2);
+    ctx.arc(x + 2, y + 8, 2, 0, Math.PI*2);
+    ctx.fill();
+    ctx.globalAlpha = 1.0;
+
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+    ctx.stroke();
+}
+
+function shadeColor(color, percent) {
+    let R = parseInt(color.substring(1,3),16);
+    let G = parseInt(color.substring(3,5),16);
+    let B = parseInt(color.substring(5,7),16);
+    R = parseInt(R * (100 + percent) / 100);
+    G = parseInt(G * (100 + percent) / 100);
+    B = parseInt(B * (100 + percent) / 100);
+    R = (R<255)?R:255;  G = (G<255)?G:255;  B = (B<255)?B:255;
+    R = (R>0)?R:0;      G = (G>0)?G:0;      B = (B>0)?B:0;
+    let RR = ((R.toString(16).length==1)?"0"+R.toString(16):R.toString(16));
+    let GG = ((G.toString(16).length==1)?"0"+G.toString(16):G.toString(16));
+    let BB = ((B.toString(16).length==1)?"0"+B.toString(16):B.toString(16));
+    return "#"+RR+GG+BB;
+}
+
+function getGridXY(r, c) {
+    let x = c * EGG_WIDTH + RADIUS;
+    if ((r + oddEvenOffset) % 2 !== 0) x += RADIUS;
+    let y = r * ROW_HEIGHT + RADIUS + topOffset;
+    return {x, y};
+}
+
+function shoot() {
+    if (flyingEgg || gameState !== 'playing') return;
+    if (angle > -0.1 && angle < Math.PI + 0.1) return;
+
+    flyingEgg = {
+        x: currentEgg.x,
+        y: currentEgg.y,
+        color: currentEgg.color,
+        isBomb: currentEgg.isBomb,
+        dx: SHOOT_SPEED * Math.cos(angle),
+        dy: SHOOT_SPEED * Math.sin(angle)
+    };
+    
+    spawnEgg();
+}
+
+function addCeilingRow() {
+    oddEvenOffset = (oddEvenOffset + 1) % 2; 
+    for (let r = MAX_ROWS - 1; r > 0; r--) {
+        grid[r] = [...grid[r-1]];
+    }
+    let newRow = [];
+    let colsInRow = getColsInRow(0);
+    for (let c = 0; c < COLS; c++) {
+        if (c < colsInRow) newRow.push(COLORS[Math.floor(Math.random() * COLORS.length)]);
+        else newRow.push(null);
+    }
+    grid[0] = newRow;
+    checkGameOverLine();
+}
+
+function snapEgg() {
+    let bestR = -1;
+    let bestC = -1;
+    let minDist = Infinity;
+
+    for (let r = 0; r < MAX_ROWS; r++) {
+        let colsInRow = getColsInRow(r);
+        for (let c = 0; c < colsInRow; c++) {
+            if (grid[r] && !grid[r][c]) {
+                let {x, y} = getGridXY(r, c);
+                let dist = Math.hypot(flyingEgg.x - x, flyingEgg.y - y);
+                if (dist < minDist) {
+                    minDist = dist;
+                    bestR = r;
+                    bestC = c;
+                }
+            }
+        }
+    }
+
+    if (bestR !== -1 && bestC !== -1) {
+        if (flyingEgg.isBomb) {
+            explodeBomb(bestR, bestC);
+        } else {
+            grid[bestR][bestC] = flyingEgg.color;
+            processMatches(bestR, bestC, flyingEgg.color);
+        }
+    }
+
+    flyingEgg = null;
+    checkGameOverLine();
+}
+
+function triggerQuizEvent() {
+    gameState = 'waiting'; // รอแป๊บนึง ป้องกันการยิงสวน
+    setTimeout(() => {
+        loadNewQuestion();
+    }, 400); // หน่วงเวลาให้เห็นไข่แตกก่อน 0.4 วินาที
+}
+
+function explodeBomb(centerR, centerC) {
+    let destroyed = 0;
+    const {x: cx, y: cy} = getGridXY(centerR, centerC);
+    const radiusSq = (RADIUS * 3) * (RADIUS * 3); 
+
+    for (let r = 0; r < MAX_ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+            if (grid[r] && grid[r][c]) {
+                let {x, y} = getGridXY(r, c);
+                let distSq = (x-cx)*(x-cx) + (y-cy)*(y-cy);
+                if (distSq <= radiusSq) {
+                    grid[r][c] = null;
+                    destroyed++;
+                }
+            }
+        }
+    }
+    if (destroyed > 0) {
+        score += destroyed * 20;
+        scoreDisplay.innerText = "Score: " + score;
+        dropFloatingEggs();
+        triggerQuizEvent();
+    }
+}
+
+function getNeighbors(r, c) {
+    let neighbors = [];
+    let isEven = ((r + oddEvenOffset) % 2 === 0);
+    let dirs = isEven 
+        ? [[-1, -1], [-1, 0], [0, -1], [0, 1], [1, -1], [1, 0]]
+        : [[-1, 0], [-1, 1], [0, -1], [0, 1], [1, 0], [1, 1]];
+
+    dirs.forEach(d => {
+        let nr = r + d[0], nc = c + d[1];
+        if (nr >= 0 && nr < MAX_ROWS && nc >= 0 && nc < COLS) {
+            let colsInRow = getColsInRow(nr);
+            if (nc < colsInRow) neighbors.push({r: nr, c: nc});
+        }
+    });
+    return neighbors;
+}
+
+function processMatches(startR, startC, color) {
+    let matchQueue = [{r: startR, c: startC}];
+    let matched = [{r: startR, c: startC}];
+    let visited = new Set([`${startR},${startC}`]);
+
+    while (matchQueue.length > 0) {
+        let curr = matchQueue.shift();
+        let neighbors = getNeighbors(curr.r, curr.c);
+
+        neighbors.forEach(n => {
+            let key = `${n.r},${n.c}`;
+            if (!visited.has(key) && grid[n.r][n.c] === color) {
+                visited.add(key);
+                matched.push(n);
+                matchQueue.push(n);
+            }
+        });
+    }
+
+    if (matched.length >= 3) {
+        matched.forEach(m => grid[m.r][m.c] = null);
+        score += matched.length * 10;
+        scoreDisplay.innerText = "Score: " + score;
+        dropFloatingEggs();
+        triggerQuizEvent();
+    }
+}
+
+function dropFloatingEggs() {
+    let attached = new Set();
+    let queue = [];
+
+    for (let c = 0; c < COLS; c++) {
+        if (grid[0] && grid[0][c]) {
+            queue.push({r: 0, c});
+            attached.add(`0,${c}`);
+        }
+    }
+
+    while (queue.length > 0) {
+        let curr = queue.shift();
+        let neighbors = getNeighbors(curr.r, curr.c);
+        neighbors.forEach(n => {
+            let key = `${n.r},${n.c}`;
+            if (!attached.has(key) && grid[n.r][n.c]) {
+                attached.add(key);
+                queue.push(n);
+            }
+        });
+    }
+
+    let dropped = 0;
+    for (let r = 0; r < MAX_ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+            if (grid[r] && grid[r][c] && !attached.has(`${r},${c}`)) {
+                grid[r][c] = null; 
+                dropped++;
+            }
+        }
+    }
+    if (dropped > 0) {
+        score += dropped * 15;
+        scoreDisplay.innerText = "Score: " + score;
+    }
+}
+
+// 🎯 แดชบอร์ดสรุปผลเมื่อจบเกม
+function checkGameOverLine() {
+    if (gameState === 'quiz' || gameState === 'gameover') return;
+    
+    for (let c = 0; c < COLS; c++) {
+        if (grid[MAX_ROWS - 2] && grid[MAX_ROWS - 2][c]) {
+            gameState = 'gameover';
+            bgm.pause(); 
+            
+            Swal.fire({
+                title: 'จบเกมแล้ว!',
+                html: `
+                    <div class="text-left bg-[#1a3622] p-4 rounded-xl border-2 border-green-400 text-white shadow-inner">
+                        <p class="text-lg mb-2">👤 <b>ผู้เล่น:</b> <span class="text-yellow-400">${playerName}</span></p>
+                        <p class="text-lg mb-2">🏆 <b>คะแนนรวม:</b> <span class="text-green-400 font-bold">${score}</span></p>
+                        <div class="h-px bg-green-600 my-3"></div>
+                        <p class="text-md mb-1">🧠 <b>สถิติการตอบคำถาม:</b></p>
+                        <p class="text-md ml-4">✅ ตอบถูก: <span class="text-green-400">${correctAnswers}</span> ข้อ</p>
+                        <p class="text-md ml-4">🎯 ตอบทั้งหมด: ${totalQuestionsAnswered} ข้อ</p>
+                    </div>
+                `,
+                icon: 'info',
+                confirmButtonText: 'เล่นใหม่อีกครั้ง',
+                confirmButtonColor: '#16a34a',
+                allowOutsideClick: false
+            }).then(() => startGame());
+            return;
+        }
+    }
+}
+
+function update() {
+    if (gameState !== 'playing') return;
+
+    // ระบบไข่ไหลลงมาอัตโนมัติ (ไหลแบบสมูท)
+    topOffset += dropSpeed;
+    if (topOffset >= ROW_HEIGHT) {
+        topOffset -= ROW_HEIGHT;
+        addCeilingRow(); 
+    }
+
+    if (flyingEgg) {
+        flyingEgg.x += flyingEgg.dx;
+        flyingEgg.y += flyingEgg.dy;
+
+        if (flyingEgg.x - RADIUS <= 0) {
+            flyingEgg.x = RADIUS;
+            flyingEgg.dx *= -1;
+        } else if (flyingEgg.x + RADIUS >= canvas.width) {
+            flyingEgg.x = canvas.width - RADIUS;
+            flyingEgg.dx *= -1;
+        }
+
+        if (flyingEgg.y - RADIUS <= topOffset) {
+            snapEgg();
+            return;
+        }
+
+        let collision = false;
+        for (let r = 0; r < MAX_ROWS; r++) {
+            let colsInRow = getColsInRow(r);
+            for (let c = 0; c < colsInRow; c++) {
+                if (grid[r] && grid[r][c]) {
+                    let {x, y} = getGridXY(r, c);
+                    let dist = Math.hypot(flyingEgg.x - x, flyingEgg.y - y);
+                    if (dist < RADIUS * 1.8) {
+                        collision = true;
+                        break;
+                    }
+                }
+            }
+            if (collision) break;
+        }
+
+        if (collision) {
+            snapEgg();
+        }
+    }
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // เส้น Game Over
+    ctx.beginPath();
+    ctx.moveTo(0, getGridXY(MAX_ROWS-2, 0).y - RADIUS);
+    ctx.lineTo(canvas.width, getGridXY(MAX_ROWS-2, 0).y - RADIUS);
+    ctx.strokeStyle = 'rgba(239, 68, 68, 0.5)';
+    ctx.setLineDash([5, 5]);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // ไข่ในตาราง
+    for (let r = 0; r < MAX_ROWS; r++) {
+        let colsInRow = getColsInRow(r);
+        for (let c = 0; c < colsInRow; c++) {
+            if (grid[r] && grid[r][c]) {
+                let {x, y} = getGridXY(r, c);
+                drawEgg(x, y, grid[r][c]);
+            }
+        }
+    }
+
+    // วาดปืนและการยิง
+    if (gameState === 'playing' || gameState === 'waiting') {
+        ctx.save();
+        ctx.translate(SHOOTER_X, SHOOTER_Y);
+        ctx.rotate(angle + Math.PI/2);
+        
+        ctx.fillStyle = '#b45309'; 
+        ctx.fillRect(-10, -40, 20, 40); 
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.arc(0, 0, 25, 0, Math.PI*2);
+        ctx.fill();
+        ctx.restore();
+
+        if (!flyingEgg && mouseY < SHOOTER_Y) {
+            ctx.beginPath();
+            ctx.moveTo(SHOOTER_X, SHOOTER_Y);
+            ctx.lineTo(SHOOTER_X + Math.cos(angle) * 100, SHOOTER_Y + Math.sin(angle) * 100);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        if (currentEgg && !flyingEgg) {
+            drawEgg(currentEgg.x, currentEgg.y, currentEgg.color, currentEgg.isBomb);
+        }
+        
+        if (nextEggColor) {
+            drawEgg(SHOOTER_X + 60, SHOOTER_Y, nextEggColor);
+            ctx.fillStyle = "white";
+            ctx.font = "12px Kanit";
+            ctx.fillText("Next", SHOOTER_X + 48, SHOOTER_Y + 30);
+        }
+
+        if (flyingEgg) {
+            drawEgg(flyingEgg.x, flyingEgg.y, flyingEgg.color, flyingEgg.isBomb);
+        }
+    } else if (gameState === 'start' && playerName !== '') {
+        ctx.fillStyle = 'rgba(0,0,0,0.7)';
+        ctx.fillRect(0,0,canvas.width, canvas.height);
+        ctx.fillStyle = 'white';
+        ctx.font = "bold 24px Kanit";
+        ctx.textAlign = "center";
+        ctx.fillText("แตะเพื่อเริ่มเกม", canvas.width/2, canvas.height/2);
+    }
+}
+
+function gameLoop() {
+    update();
+    draw();
+    requestAnimationFrame(gameLoop);
+}
+
+function handlePointerMove(e) {
+    if (gameState !== 'playing') return;
+    let rect = canvas.getBoundingClientRect();
+    let clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    let clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    
+    mouseX = clientX - rect.left;
+    mouseY = clientY - rect.top;
+
+    let dx = mouseX - SHOOTER_X;
+    let dy = mouseY - SHOOTER_Y;
+    
+    let calculatedAngle = Math.atan2(dy, dx);
+    if (calculatedAngle < 0 && calculatedAngle > -Math.PI) {
+        angle = calculatedAngle;
+    }
+}
+
+canvas.addEventListener('mousemove', handlePointerMove);
+canvas.addEventListener('touchmove', handlePointerMove);
+
+canvas.addEventListener('mousedown', (e) => {
+    if (gameState === 'start') {
+        startGame();
+    } else if (gameState === 'playing') {
+        shoot();
+    }
+});
+canvas.addEventListener('touchstart', (e) => {
+    if (gameState === 'start') {
+        startGame();
+    } else if (gameState === 'playing') {
+        handlePointerMove(e);
+        shoot();
+    }
+});
+
+function startGame() {
+    // รีเซ็ตค่าคะแนนทั้งหมด
+    score = 0;
+    correctAnswers = 0;
+    totalQuestionsAnswered = 0;
+    scoreDisplay.innerText = "Score: 0";
+    
+    topOffset = 0;
+    initGrid();
+    spawnEgg();
+    
+    document.getElementById('quizModal').classList.add('hidden');
+    document.getElementById('quizModal').classList.remove('flex');
+    
+    gameState = 'playing';
+    
+    bgm.currentTime = 0;
+    bgm.play().catch(e => console.log("BGM play failed:", e));
+}
+
+window.onload = () => {
+    initGrid();
+    spawnEgg();
+    draw(); // วาดพื้นหลังกระดานเปล่าไว้ก่อน
+    
+    // เด้งถามชื่อผู้เล่นก่อนอันดับแรก
+    Swal.fire({
+        title: 'ใส่ชื่อนักล่าไข่ไดโนเสาร์!',
+        input: 'text',
+        inputPlaceholder: 'พิมพ์ชื่อของคุณที่นี่...',
+        confirmButtonText: 'ถัดไป',
+        confirmButtonColor: '#16a34a',
+        allowOutsideClick: false,
+        inputValidator: (value) => {
+            if (!value) {
+                return 'อย่าลืมใส่ชื่อของคุณก่อนเข้าเล่นนะ!'
+            }
+        }
+    }).then((result) => {
+        if (result.isConfirmed) {
+            playerName = result.value;
+            
+            // หลังจากใส่ชื่อแล้ว ค่อยแสดงกติกา
+            Swal.fire({
+                title: `ยินดีต้อนรับ ${playerName}!`,
+                html: `ผสมผสานเกมยิงไข่ กับการตอบคำถามวิทยาศาสตร์ ป.6!<br><br>
+                       <b>กติกา:</b><br>
+                       🔥 <b>ทำลายไข่ให้ได้ เพื่อสุ่มรับคำถาม!</b><br>
+                       ⏰ <b>ระวัง! ไข่จะเลื่อนลงมาเรื่อยๆ อย่างต่อเนื่อง</b><br>
+                       ✅ ตอบถูก รับไข่ระเบิด!<br>
+                       ❌ ตอบผิด เพดานไข่เลื่อนลงทันที!<br>
+                       💀 อย่าให้ไข่แตะเส้นปะด้านล่าง`,
+                icon: 'info',
+                confirmButtonText: 'ลุยเลย!',
+                confirmButtonColor: '#16a34a'
+            }).then(() => {
+                gameState = 'start';
+            });
+        }
+    });
+    
+    requestAnimationFrame(gameLoop);
+};
+</script>
+</body>
+</html>
